@@ -1,10 +1,9 @@
 const API_URL = 'https://haix.ai/api';
 
-// Generate unique table names to avoid conflicts
-const randomString = Math.random().toString(36).substring(2, 10);
-const EMAILS_TABLE = `emails_${randomString}`;
-const LABELS_TABLE = `labels_${randomString}`;
-const DRAFTS_TABLE = `drafts_${randomString}`;
+// CRITICAL: These table names MUST match the CREATE TABLE statements in the database
+const EMAILS_TABLE = 'emails_k7m2n9p4';
+const LABELS_TABLE = 'labels_k7m2n9p4';
+const DRAFTS_TABLE = 'drafts_k7m2n9p4';
 
 export interface Email {
   id: number;
@@ -19,7 +18,7 @@ export interface Email {
   is_important: boolean;
   has_attachment: boolean;
   label_id?: number;
-  folder: 'inbox' | 'sent' | 'drafts' | 'spam' | 'trash';
+  folder: 'inbox' | 'sent' | 'drafts' | 'spam' | 'trash' | 'starred';
   received_at: string;
   created_at: string;
 }
@@ -42,9 +41,13 @@ export interface Draft {
 
 // Email operations
 export async function getEmails(folder: string = 'inbox'): Promise<Email[]> {
-  const response = await fetch(`${API_URL}/${EMAILS_TABLE}?folder=${folder}`);
+  const response = await fetch(`${API_URL}/${EMAILS_TABLE}`);
   if (!response.ok) throw new Error('Failed to fetch emails');
   const data = await response.json();
+  
+  if (folder === 'starred') {
+    return data.filter((email: Email) => email.is_starred);
+  }
   return data.filter((email: Email) => email.folder === folder);
 }
 
@@ -93,6 +96,22 @@ export async function moveToFolder(id: number, folder: Email['folder']): Promise
   return updateEmail(id, { folder });
 }
 
+export async function markAsImportant(id: number, important: boolean): Promise<Email> {
+  return updateEmail(id, { is_important: important });
+}
+
+export async function bulkMarkAsRead(ids: number[]): Promise<void> {
+  await Promise.all(ids.map(id => markAsRead(id)));
+}
+
+export async function bulkDelete(ids: number[]): Promise<void> {
+  await Promise.all(ids.map(id => deleteEmail(id)));
+}
+
+export async function bulkMoveToFolder(ids: number[], folder: Email['folder']): Promise<void> {
+  await Promise.all(ids.map(id => moveToFolder(id, folder)));
+}
+
 // Label operations
 export async function getLabels(): Promise<Label[]> {
   const response = await fetch(`${API_URL}/${LABELS_TABLE}`);
@@ -108,6 +127,13 @@ export async function createLabel(label: Partial<Label>): Promise<Label> {
   });
   if (!response.ok) throw new Error('Failed to create label');
   return response.json();
+}
+
+export async function deleteLabel(id: number): Promise<void> {
+  const response = await fetch(`${API_URL}/${LABELS_TABLE}/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) throw new Error('Failed to delete label');
 }
 
 // Draft operations
